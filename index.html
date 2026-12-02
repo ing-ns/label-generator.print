@@ -1624,6 +1624,19 @@
       return 'normal';
     }
 
+    /* จับคู่ข้อความจากคอลัมน์ Prefix (ใช้เมื่อ Collection เป็น Staff Manuals) */
+    function getModeFromPrefix(prefixStr) {
+      if (!prefixStr) return 'normal';
+      const clean = String(prefixStr).trim().toUpperCase();
+
+      if (clean === 'GB') return 'normal';
+      if (clean === 'REF') return 'ref';
+      if (clean === 'RRB') return 'rare';
+      if (clean === 'THS') return 'thesis';
+
+      return 'normal';
+    }
+
     function computeLabelHtml(str, mode) {
       const modeToUse = mode || currentMode;
       // ตัดเฉพาะเครื่องหมาย ▼ ที่ตามด้วยตัวอักษร (เช่น ▼b) ออก ส่วนข้อความอื่นๆ คงไว้ทั้งหมด
@@ -2170,7 +2183,7 @@
     }
 
     function parseCsv(text, delim) {
-      text = text.replace(/^﻿/, '');
+      text = text.replace(/^\uFEFF/, '');
       const rows = [];
       let row = [], cur = '', q = false;
       for (let i = 0; i < text.length; i++) {
@@ -2207,7 +2220,7 @@
       const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[\s.]/g, '');
       const CALL_HEADERS = ['callno', 'เลขเรียกหนังสือ', 'เลขเรียก'];
 
-      let hdr = -1, callCol = -1, titleCol = -1, colCol = -1;
+      let hdr = -1, callCol = -1, titleCol = -1, colCol = -1, prefixCol = -1;
       for (let r = 0; r < Math.min(rows.length, 15) && hdr < 0; r++) {
         const idx = rows[r].findIndex(c => CALL_HEADERS.includes(norm(c)));
         if (idx >= 0) {
@@ -2218,6 +2231,7 @@
             const n = norm(c);
             return n.includes('collection') || n.includes('คอลเลก') || n.includes('คอลเล็ก') || n === 'location';
           });
+          prefixCol = rows[r].findIndex(c => norm(c) === 'prefix');
         }
       }
       if (hdr < 0) {
@@ -2231,7 +2245,16 @@
         if (row.every(c => !String(c == null ? '' : c).trim())) continue;
         const raw = String(row[callCol] == null ? '' : row[callCol]).trim();
         const collectionRaw = colCol >= 0 ? String(row[colCol] == null ? '' : row[colCol]).trim() : '';
-        const itemMode = getModeFromCollection(collectionRaw);
+        const prefixRaw = prefixCol >= 0 ? String(row[prefixCol] == null ? '' : row[prefixCol]).trim() : '';
+
+        // ตรวจสอบว่า Collection เป็น Staff Manuals หรือไม่
+        const colNorm = collectionRaw.toLowerCase().replace(/[\s._-]+/g, '');
+        let itemMode;
+        if (colNorm === 'staffmanuals' || colNorm === 'staffmanual') {
+          itemMode = getModeFromPrefix(prefixRaw);
+        } else {
+          itemMode = getModeFromCollection(collectionRaw);
+        }
 
         const html = raw ? computeLabelHtml(raw, itemMode) : '';
         if (!html.trim()) { skipped++; continue; }
